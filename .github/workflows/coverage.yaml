@@ -2,39 +2,33 @@ name: coverage
 
 on:
   push:
-    branches:
-      - main
-      - v14
+    branches: [ main ]
   pull_request:
-    branches:
-      - main
-      - v14
+    branches: [ main ]
+    types: [ opened, synchronize, reopened ]
 
 jobs:
   coverage:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v7
       - name: Set up Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v7
         with:
-          python-version: "3.x"
-      - name: run unittests
+          python-version: "3.14"
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.1.0
+        with:
+          enable-cache: true
+      - name: Install test packages
+        run: uv sync --locked --extra tests
+      - name: Run tests with coverage
+        env:
+          PYTHONWARNINGS: "always:::recipe_scrapers,ignore:::recipe_scrapers.plugins.static_values"
         run: |
-          pip install tox
-          tox -e py
-      - name: (coveralls.io) Report code coverage
-        uses: AndreMiras/coveralls-python-action@develop
+          uv run --locked --extra tests python -m unittest_parallel --level test --coverage-branch --coverage-rcfile pyproject.toml --coverage-xml coverage.xml
+      - name: Report coverage to coveralls.io
+        uses: coverallsapp/github-action@v2
         with:
-          github-token: "SmlfzlVJy4ow55rduU7IU5GmmFCfAdGeq"
-      - if: github.event_name == 'push'
-        name: (codacy) Create coverage xml report
-        run: |
-          pip install coverage
-          coverage xml
-      - if: github.event_name == 'push'
-        name: (codacy) Report code coverage
-        uses: codacy/codacy-coverage-reporter-action@v1
-        with:
-          project-token: ${{ secrets.CODACY_PROJECT_TOKEN }}
-          coverage-reports: "coverage.xml"
+          file: coverage.xml
+          format: cobertura
